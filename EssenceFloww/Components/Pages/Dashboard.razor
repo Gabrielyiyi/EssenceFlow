@@ -1,0 +1,102 @@
+﻿@page "/dashboard"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using EssenceFloww.Models
+@using EssenceFloww.Data
+@using EssenceFloww.Services
+@using System.Security.Claims
+@attribute [Authorize]
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ApplicationDbContext DbContext
+@inject ServicioAutomatizacion ServicioAuto
+@rendermode InteractiveServer
+
+<h3>Mi Panel EssenceFlow</h3>
+
+@if (mensaje != null)
+{
+    <div class="alert alert-success">@mensaje</div>
+}
+
+<h4>Mis Envíos Recientes (Muestras)</h4>
+
+@if (historial == null)
+{
+    <p>Cargando tus aromas...</p>
+}
+else if (!historial.Any())
+{
+    <p>Aún no tienes envíos. ¡Asegúrate de completar el <a href="quiz">Quiz</a>!</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Fecha</th>
+                <th>Perfume</th>
+                <th>Familia</th>
+                <th>Acción Exclusiva</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in historial)
+            {
+                <tr>
+                    <td>@item.FechaEnvio.ToShortDateString()</td>
+                    <td><strong>@item.Perfume.NombreFragancia</strong> (@item.Perfume.Marca)</td>
+                    <td>@item.Perfume.FamiliaOlfativa</td>
+                    <td>
+                        <!-- BOTÓN DE UPSELL -->
+                        @if (item.Perfume.StockBotellas > 0)
+                        {
+                            <button class="btn btn-success btn-sm" @onclick="() => ComprarBotella(item.Perfume.PerfumeId)">
+                                Comprar Botella ($120)
+                            </button>
+                        }
+                        else
+                        {
+                            <span class="text-muted">Agotado</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<HistorialEnvio> historial;
+    private string mensaje;
+    private string userId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        userId = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (userId != null)
+        {
+            // Cargar historial incluyendo los datos del Perfume
+            historial = await DbContext.HistorialEnvios
+                .Include(h => h.Perfume)
+                .Where(h => h.UserId == userId)
+                .OrderByDescending(h => h.FechaEnvio)
+                .ToListAsync();
+        }
+    }
+
+    private async Task ComprarBotella(int perfumeId)
+    {
+        var exito = await ServicioAuto.ComprarBotella(userId, perfumeId);
+        if (exito)
+        {
+            mensaje = "¡Compra realizada con éxito! Preparando tu botella completa.";
+            StateHasChanged(); // Refrescar pantalla para actualizar stock visualmente si fuera necesario
+        }
+        else
+        {
+            mensaje = "Error: No hay stock disponible o el perfume no existe.";
+        }
+    }
+}

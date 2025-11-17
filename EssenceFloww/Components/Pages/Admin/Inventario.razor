@@ -1,0 +1,216 @@
+﻿@page "/admin/inventario"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using EssenceFloww.Models
+@using EssenceFloww.Data
+@attribute [Authorize]
+@inject ApplicationDbContext DbContext
+@inject NavigationManager NavManager
+@rendermode InteractiveServer
+
+<h3>Gestión de Inventario (Maestro de Perfumes)</h3>
+
+<!-- Formulario de Edición y Creación -->
+<div class="card p-3 mb-4">
+
+    <!-- Título dinámico -->
+    <h5>@(perfumeEnEdicion.PerfumeId == 0 ? "Agregar Nuevo Perfume" : $"Editando: {perfumeEnEdicion.NombreFragancia}")</h5>
+
+    <EditForm Model="perfumeEnEdicion" OnValidSubmit="GuardarPerfume" FormName="InvForm">
+        <DataAnnotationsValidator />
+        <ValidationSummary class="text-danger" />
+
+        <div class="row g-2">
+            <!-- ... tus Inputs (InputText, InputSelect) van aquí ... -->
+            <div class="col-md"><InputText placeholder="Nombre" @bind-Value="perfumeEnEdicion.NombreFragancia" class="form-control" /></div>
+            <div class="col-md"><InputText placeholder="Marca" @bind-Value="perfumeEnEdicion.Marca" class="form-control" /></div>
+            <div class="col-md">
+                <InputSelect @bind-Value="perfumeEnEdicion.FamiliaOlfativa" class="form-control">
+                    <option value="">Selecciona Familia...</option>
+                    <option value="Cítrica">Cítrica</option>
+                    <option value="Amaderada">Amaderada</option>
+                    <option value="Floral">Floral</option>
+                    <option value="Oriental">Oriental</option>
+                </InputSelect>
+            </div>
+            <div class="col-md"><InputText placeholder="Nota Principal" @bind-Value="perfumeEnEdicion.NotaPrincipal" class="form-control" /></div>
+            <div class="col-md"><InputNumber placeholder="Stock Muestras (ml)" @bind-Value="perfumeEnEdicion.StockMuestrasMl" class="form-control" /></div>
+            <div class="col-md"><InputNumber placeholder="Stock Botellas" @bind-Value="perfumeEnEdicion.StockBotellas" class="form-control" /></div>
+
+            <!-- Botones Dinámicos con Iconos -->
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary">
+                    @if (perfumeEnEdicion.PerfumeId == 0)
+                    {
+                        <span class="bi bi-plus-lg me-1"></span>
+                    
+                        <span>Agregar</span>
+                    }
+                    else
+                    {
+                        <span class="bi bi-save me-1"></span>
+                    
+                        <span>Actualizar</span>
+                    }
+                </button>
+            </div>
+            <div class="col-auto">
+                <button type="button" class="btn btn-secondary" @onclick="LimpiarFormulario">
+                    <span class="bi bi-arrow-counterclockwise me-1"></span> Limpiar
+                </button>
+            </div>
+        </div>
+    </EditForm>
+</div>
+
+<!-- Lista de Perfumes -->
+<table class="table table-hover">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Nombre</th>
+            <th>Marca</th>
+            <th>Familia</th>
+            <th>Nota Principal</th>
+            <th>Stock Muestras (ml)</th>
+            <th>Stock Botellas</th>
+            <th>Acciones</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var p in perfumes)
+        {
+            <tr @key="p.PerfumeId" class="@(perfumeEnEdicion.PerfumeId == p.PerfumeId ? "table-info" : "")">
+                <td>@p.PerfumeId</td>
+                <td>@p.NombreFragancia</td>
+                <!-- ... otros campos ... -->
+                <td>@p.Marca</td>
+                <td>@p.FamiliaOlfativa</td>
+                <td>@p.NotaPrincipal</td>
+                <td>
+                    @if (p.StockMuestrasMl < 100)
+                    {
+                        <span class="text-danger">@p.StockMuestrasMl (Bajo)</span>
+                    }
+                    else
+                    {
+
+                        @p.StockMuestrasMl
+                    }
+                </td>
+                <td>@p.StockBotellas</td>
+
+                <!-- Botones de Acción con Iconos -->
+                <td>
+                    <button class="btn btn-sm btn-warning me-1" @onclick="() => CargarParaEditar(p)">
+                        <span class="bi bi-pencil-fill"></span> Editar
+                    </button>
+                    <button class="btn btn-sm btn-danger" @onclick="() => EliminarPerfume(p.PerfumeId)">
+                        <span class="bi bi-trash-fill"></span> Eliminar
+                    </button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+
+@code {
+    // ... Tu código @code (sin cambios en la lógica) ...
+    private List<Perfume> perfumes = new();
+
+    // Este es el objeto que usa el formulario (el clon)
+    private Perfume perfumeEnEdicion { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarPerfumes();
+    }
+
+    private async Task CargarPerfumes()
+    {
+        // Esta parte con AsNoTracking() está PERFECTA.
+        perfumes = await DbContext.Perfumes
+            .AsNoTracking()
+            .OrderBy(p => p.NombreFragancia)
+            .ToListAsync();
+    }
+
+    /// <summary>
+    /// Lógica principal de guardado.
+    /// </summary>
+    private async Task GuardarPerfume()
+    {
+        if (perfumeEnEdicion.PerfumeId == 0)
+        {
+            // --- CREAR ---
+            DbContext.Perfumes.Add(perfumeEnEdicion);
+        }
+        else
+        {
+            // --- ACTUALIZAR ---
+            var perfumeOriginal = await DbContext.Perfumes.FindAsync(perfumeEnEdicion.PerfumeId);
+            if (perfumeOriginal != null)
+            {
+                // Copiar los valores
+                perfumeOriginal.NombreFragancia = perfumeEnEdicion.NombreFragancia;
+                perfumeOriginal.Marca = perfumeEnEdicion.Marca;
+                perfumeOriginal.FamiliaOlfativa = perfumeEnEdicion.FamiliaOlfativa;
+                perfumeOriginal.NotaPrincipal = perfumeEnEdicion.NotaPrincipal;
+                perfumeOriginal.StockMuestrasMl = perfumeEnEdicion.StockMuestrasMl;
+                perfumeOriginal.StockBotellas = perfumeEnEdicion.StockBotellas;
+            }
+        }
+
+        await DbContext.SaveChangesAsync();
+
+        // Forzamos una recarga total de la página
+        NavManager.NavigateTo("/admin/inventario", forceLoad: true);
+    }
+
+    /// <summary>
+    /// Carga el perfume seleccionado en el formulario para editarlo.
+    /// </summary>
+    private void CargarParaEditar(Perfume perfumeParaClonar)
+    {
+        perfumeEnEdicion = new Perfume
+        {
+            PerfumeId = perfumeParaClonar.PerfumeId,
+            NombreFragancia = perfumeParaClonar.NombreFragancia,
+            Marca = perfumeParaClonar.Marca,
+            FamiliaOlfativa = perfumeParaClonar.FamiliaOlfativa,
+            NotaPrincipal = perfumeParaClonar.NotaPrincipal,
+            StockMuestrasMl = perfumeParaClonar.StockMuestrasMl,
+            StockBotellas = perfumeParaClonar.StockBotellas
+        };
+    }
+
+    /// <summary>
+    /// Limpia el formulario y lo regresa al modo "Agregar".
+    /// </summary>
+    private void LimpiarFormulario()
+    {
+        perfumeEnEdicion = new Perfume();
+    }
+
+    /// <summary>
+    /// Elimina un perfume de la base de datos.
+    /// </summary>
+    private async Task EliminarPerfume(int perfumeId)
+    {
+        var perfume = await DbContext.Perfumes.FindAsync(perfumeId);
+        if (perfume != null)
+        {
+            DbContext.Perfumes.Remove(perfume);
+            await DbContext.SaveChangesAsync();
+
+            if (perfumeEnEdicion.PerfumeId == perfumeId)
+            {
+                LimpiarFormulario();
+            }
+
+            await CargarPerfumes();
+            StateHasChanged(); // Forzamos refresco (aunque usamos forceLoad al guardar)
+        }
+    }
+}

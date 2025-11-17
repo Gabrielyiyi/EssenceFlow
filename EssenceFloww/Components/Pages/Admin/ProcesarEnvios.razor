@@ -1,0 +1,64 @@
+﻿@page "/admin/procesar-envios"
+@using EssenceFloww.Services
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject ServicioAutomatizacion ServicioAuto
+@rendermode InteractiveServer
+
+<div class="container text-center mt-5">
+    <h1>Automatización de Envíos</h1>
+    <p class="lead">Este proceso seleccionará muestras automáticamente para todos los suscriptores activos.</p>
+
+    <button class="btn btn-danger btn-lg mt-3" @onclick="EjecutarCiclo" disabled="@cargando">
+        @if (cargando)
+        {
+            <span>Procesando... (Espere)</span>
+        }
+        else
+        {
+            <span>⚡ EJECUTAR CICLO MENSUAL ⚡</span>
+        }
+    </button>
+</div>
+
+@if (reporte != null)
+{
+    <div class="mt-5 card">
+        <div class="card-header bg-info text-white">Resultados del Proceso</div>
+        <div class="card-body">
+            <p><strong>Clientes Analizados:</strong> @reporte.TotalProcesados</p>
+            <p><strong>Envíos Generados (Picking List):</strong> @reporte.EnviosGenerados</p>
+
+            @if (reporte.Errores.Any())
+            {
+                <h5 class="text-danger mt-3">Errores / Advertencias:</h5>
+                <ul>
+                    @foreach (var error in reporte.Errores)
+                    {
+                        <li class="text-danger">@error</li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <p class="text-success">El ciclo se completó sin errores.</p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private ServicioAutomatizacion.ResultadoProceso reporte;
+    private bool cargando = false;
+
+    private async Task EjecutarCiclo()
+    {
+        cargando = true;
+        // Simulamos una pequeña espera para UX (opcional)
+        await Task.Delay(1000);
+
+        reporte = await ServicioAuto.GenerarCicloEnviosMensual();
+
+        cargando = false;
+    }
+}

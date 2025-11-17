@@ -1,0 +1,116 @@
+﻿@page "/planes"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using EssenceFloww.Data
+@using System.Security.Claims
+@attribute [Authorize]
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserManager<ApplicationUser> UserManager
+@inject NavigationManager NavManager
+@rendermode InteractiveServer
+
+<PageTitle>Elige tu Plan</PageTitle>
+
+<h3>Elige tu Plan</h3>
+<p>Descubre un mundo de fragancias con nuestra selección mensual.</p>
+
+@if (usuario == null)
+{
+    <p>Cargando tu información...</p>
+}
+else
+{
+    <!-- ESTE ES EL "MENSAJE BONITO" -->
+    @if (usuario.PlanSuscripcion != "Inactiva")
+    {
+        <div class="alert alert-success shadow-sm" role="alert">
+            <h4 class="alert-heading">¡Felicidades y bienvenido a EssenceFlow!</h4>
+            <p>Tu suscripción al plan <strong>@usuario.PlanSuscripcion</strong> está activa.</p>
+            <p class="mb-0">Tu próximo envío se procesará cerca de tu fecha de pago: <strong>@usuario.FechaProximoPago?.ToShortDateString()</strong></p>
+            <hr>
+            <a href="dashboard" class="btn btn-primary">Ir a Mi Panel</a>
+            <a href="quiz" class="btn btn-outline-success ms-2">Completar mi Perfil Olfativo</a>
+        </div>
+    }
+    else
+    {
+        <!-- ESTAS SON LAS TARJETAS DE PLANES -->
+        <div class="row">
+            <!-- Plan Básico -->
+            <div class="col-md-5">
+                <div class="card shadow-sm">
+                    <div class="card-body text-center">
+                        <h5 class="card-title">Plan Básico</h5>
+                        <p class="card-text">Recibe <strong>3 muestras</strong> (10ml) cada mes.</p>
+                        <h3 class="display-6">$25.00 <small class="text-muted">/mes</small></h3>
+                        <button class="btn btn-primary btn-lg" @onclick='() => Suscribirse("Basico")'>
+                            Suscribirme a Básico
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Plan Premium -->
+            <div class="col-md-5">
+                <div class="card shadow-sm">
+                    <div class="card-body text-center">
+                        <h5 class="card-title">Plan Premium</h5>
+                        <p class="card-text">Recibe <strong>5 muestras</strong> (10ml) cada mes.</p>
+                        <h3 class="display-6">$40.00 <small class="text-muted">/mes</small></h3>
+                        <button class="btn btn-primary btn-lg" @onclick='() => Suscribirse("Premium")'>
+                            Suscribirme a Premium
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private ApplicationUser? usuario;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Obtener el usuario actual
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userClaims = authState.User;
+        var userId = userClaims.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (userId != null)
+        {
+            usuario = await UserManager.FindByIdAsync(userId);
+        }
+    }
+
+    /// <summary>
+    /// Esta es la SIMULACIÓN de pago.
+    /// Actualiza el plan del usuario y refresca la página (sin redirigir).
+    /// </summary>
+    private async Task Suscribirse(string nuevoPlan)
+    {
+        if (usuario != null)
+        {
+            usuario.PlanSuscripcion = nuevoPlan;
+            usuario.FechaProximoPago = DateTime.UtcNow.AddMonths(1); // Se "cobra" hoy
+
+            // Guardamos el cambio de forma segura
+            var resultado = await UserManager.UpdateAsync(usuario);
+
+            if (resultado.Succeeded)
+            {
+                // --- ¡AQUÍ ESTÁ EL CAMBIO! ---
+                // Ya no redirigimos.
+                // NavManager.NavigateTo("/dashboard");
+
+                // Forzamos a Blazor a re-dibujar la pantalla.
+                // Esto ocultará las tarjetas y mostrará el mensaje de éxito.
+                StateHasChanged();
+            }
+            else
+            {
+                // Manejar error si no se pudo guardar
+            }
+        }
+    }
+}

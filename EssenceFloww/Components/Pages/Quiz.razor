@@ -1,0 +1,94 @@
+﻿@page "/quiz"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using EssenceFloww.Models
+@using EssenceFloww.Data
+@using System.Security.Claims
+@attribute [Authorize]
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ApplicationDbContext DbContext
+@inject NavigationManager NavManager
+@rendermode InteractiveServer
+
+<h3>Quiz de Perfil Olfativo</h3>
+<p>Ayúdanos a encontrar tu esencia perfecta.</p>
+
+@if (perfil == null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    <EditForm Model="perfil" OnValidSubmit="GuardarPerfil" FormName="QuizForm">
+        <DataAnnotationsValidator />
+
+        <div class="mb-3">
+            <label>¿Qué familia olfativa te gusta más?</label>
+            <InputSelect @bind-Value="perfil.FamiliaPreferida" class="form-control">
+                <option value="">Selecciona...</option>
+                <option value="Cítrica">Cítrica</option>
+                <option value="Amaderada">Amaderada</option>
+                <option value="Floral">Floral</option>
+                <option value="Oriental">Oriental</option>
+                <option value="Fresca">Fresca</option>
+            </InputSelect>
+        </div>
+
+        <div class="mb-3">
+            <label>¿Qué familia prefieres EVITAR?</label>
+            <InputSelect @bind-Value="perfil.FamiliaNoDeseada" class="form-control">
+                <option value="">Selecciona...</option>
+                <option value="Ninguna">Ninguna</option>
+                <option value="Gourmand">Gourmand (Dulce)</option>
+                <option value="Amaderada">Amaderada</option>
+                <option value="Floral">Floral</option>
+            </InputSelect>
+        </div>
+
+        <div class="mb-3">
+            <label>Intensidad deseada</label>
+            <InputSelect @bind-Value="perfil.IntensidadDeseada" class="form-control">
+                <option value="Moderada">Moderada</option>
+                <option value="Sutil">Sutil</option>
+                <option value="Fuerte">Fuerte</option>
+            </InputSelect>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Guardar mis Preferencias</button>
+    </EditForm>
+}
+
+@code {
+    [SupplyParameterFromForm]
+    public PerfilOlfativo perfil { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Obtenemos el usuario actual
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (userId != null)
+        {
+            // Buscamos si ya tiene perfil, si no, creamos uno nuevo vacío
+            perfil = DbContext.PerfilesOlfativos.FirstOrDefault(p => p.UserId == userId)
+                     ?? new PerfilOlfativo { UserId = userId };
+        }
+    }
+
+    private async Task GuardarPerfil()
+    {
+        if (perfil.PerfilId == 0)
+        {
+            DbContext.PerfilesOlfativos.Add(perfil); // Nuevo
+        }
+        else
+        {
+            DbContext.PerfilesOlfativos.Update(perfil); // Editar existente
+        }
+
+        await DbContext.SaveChangesAsync();
+        NavManager.NavigateTo("/dashboard"); // Redirigir al panel
+    }
+}

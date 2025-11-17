@@ -1,0 +1,126 @@
+﻿@page "/admin/gestion-pedidos"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using EssenceFloww.Models
+@using EssenceFloww.Data
+@attribute [Authorize]
+@inject ApplicationDbContext DbContext
+@inject NavigationManager NavManager
+@rendermode InteractiveServer
+
+<h3>Gestión de Pedidos (Venta de Botellas)</h3>
+<p>Aquí se listan las botellas completas (upsell) que los clientes han comprado.</p>
+
+<!-- Lista de Pedidos -->
+@if (listaPedidosVM == null)
+{
+    <p>Cargando pedidos...</p>
+}
+else if (!listaPedidosVM.Any())
+{
+    <p>No hay pedidos de botellas completas todavía.</p>
+}
+else
+{
+    <table class="table table-hover">
+        <thead>
+            <tr>
+                <th>ID Pedido</th>
+                <th>Fecha</th>
+                <th>Cliente</th>
+                <th>Perfume (Botella)</th>
+                <th>Precio</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in listaPedidosVM)
+            {
+                <tr @key="p.PedidoId">
+                    <td>@p.PedidoId</td>
+                    <td>@p.FechaPedido.ToShortDateString()</td>
+                    <td>@p.NombreCliente</td>
+                    <td>@p.NombrePerfume</td>
+                    <td>@p.PrecioVenta.ToString("C")</td>
+                    <td>
+                        <!-- Estado visual -->
+                        @if (p.Estado == "Procesando")
+                        {
+                            <span class="badge bg-warning text-dark">@p.Estado</span>
+                        }
+                        else if (p.Estado == "Enviado")
+                        {
+                            <span class="badge bg-success">@p.Estado</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">@p.Estado</span>
+                        }
+                    </td>
+                    <td>
+                        <!-- Botones de Acción (Update) -->
+                        @if (p.Estado == "Procesando")
+                        {
+                            <button class="btn btn-sm btn-success" @onclick="@(() => ActualizarEstado(p.PedidoId, "Enviado"))">
+                                <span class="bi bi-box-arrow-up"></span> Marcar como Enviado
+                            </button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<PedidoViewModel> listaPedidosVM = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarPedidos();
+    }
+
+    private async Task CargarPedidos()
+    {
+        // Para hacer esto eficiente, cargamos las tablas de referencia en diccionarios
+        var usuarios = await DbContext.Users.AsNoTracking().ToDictionaryAsync(u => u.Id);
+        var perfumes = await DbContext.Perfumes.AsNoTracking().ToDictionaryAsync(p => p.PerfumeId);
+
+        var pedidos = await DbContext.PedidosBotellas
+            .AsNoTracking()
+            .OrderByDescending(p => p.FechaPedido)
+            .ToListAsync();
+
+        // Convertir a ViewModel
+        listaPedidosVM = pedidos.Select(p => new PedidoViewModel
+        {
+            PedidoId = p.PedidoId,
+            FechaPedido = p.FechaPedido,
+            Estado = p.Estado,
+            PrecioVenta = p.PrecioVenta,
+
+            // Buscamos en los diccionarios (seguro y rápido)
+            NombreCliente = usuarios.ContainsKey(p.UserId) ? usuarios[p.UserId].NombreCompleto : "Usuario Desconocido",
+            NombrePerfume = perfumes.ContainsKey(p.PerfumeId) ? perfumes[p.PerfumeId].NombreFragancia : "Perfume Desconocido"
+
+        }).ToList();
+    }
+
+    /// <summary>
+    /// Esta es la acción de UPDATE del CRUD
+    /// </summary>
+    private async Task ActualizarEstado(int pedidoId, string nuevoEstado)
+    {
+        var pedido = await DbContext.PedidosBotellas.FindAsync(pedidoId);
+
+        if (pedido != null)
+        {
+            pedido.Estado = nuevoEstado;
+            await DbContext.SaveChangesAsync();
+
+            // Usamos el patrón de recarga forzada que definimos
+            NavManager.NavigateTo("/admin/gestion-pedidos", forceLoad: true);
+        }
+    }
+}

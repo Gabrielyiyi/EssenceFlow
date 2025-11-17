@@ -1,0 +1,174 @@
+﻿@page "/admin/gestion-usuarios"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Identity
+@using EssenceFloww.Models
+@using EssenceFloww.Data
+@attribute [Authorize]
+@inject UserManager<ApplicationUser> UserManager
+@inject NavigationManager NavManager
+@rendermode InteractiveServer
+
+<h3>Gestión de Usuarios (Clientes y Admins)</h3>
+
+<!-- Formulario de Edición -->
+@if (usuarioEnEdicion != null)
+{
+    <div class="card p-3 mb-4">
+        <h5>Editando: @usuarioEnEdicion.NombreCompleto (@usuarioEnEdicion.Email)</h5>
+
+        <EditForm Model="usuarioEnEdicion" OnValidSubmit="GuardarUsuario" FormName="UserForm">
+            <DataAnnotationsValidator />
+            <ValidationSummary class="text-danger" />
+
+            <div class="row g-2">
+                <!-- ... Inputs de Usuario ... -->
+                <div class="col-md-6">
+                    <label>Nombre Completo</label>
+                    <InputText @bind-Value="usuarioEnEdicion.NombreCompleto" class="form-control" />
+                </div>
+                <div class="col-md-6">
+                    <label>Plan de Suscripción</label>
+                    <InputSelect @bind-Value="usuarioEnEdicion.PlanSuscripcion" class="form-control">
+                        <option value="Basico">Básico</option>
+                        <option value="Premium">Premium</option>
+                        <option value="Inactiva">Inactiva (Pausada)</option>
+                    </InputSelect>
+                </div>
+                <div class="col-md-12">
+                    <label>Dirección de Envío</label>
+                    <InputText @bind-Value="usuarioEnEdicion.DireccionEnvio" class="form-control" />
+                </div>
+            </div>
+
+            <div class="mt-3">
+                <button type="submit" class="btn btn-primary">
+                    <span class="bi bi-save me-1"></span> Actualizar Usuario
+                </button>
+                <button type="button" class="btn btn-secondary" @onclick="LimpiarFormulario">
+                    <span class="bi bi-arrow-counterclockwise me-1"></span> Cancelar
+                </button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+<!-- Lista de Usuarios -->
+<table class="table table-hover">
+    <thead>
+        <tr>
+            <th>Nombre</th>
+            <th>Email</th>
+            <th>Plan</th>
+            <th>Perfil Olfativo</th>
+            <th>Acciones</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var user in listaUsuarios)
+        {
+            <tr @key="user.UserId" class="@(usuarioEnEdicion?.UserId == user.UserId ? "table-info" : "")">
+                <td>@user.NombreCompleto</td>
+                <td>@user.Email</td>
+                <td>
+                    @if (user.PlanSuscripcion == "Inactiva")
+                    {
+                        <span class="badge bg-danger">@user.PlanSuscripcion</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-success">@user.PlanSuscripcion</span>
+                    }
+                </td>
+                <td>@user.PerfilResumen</td>
+                <td>
+                    <button class="btn btn-sm btn-warning me-1" @onclick="() => CargarParaEditar(user)">
+                        <span class="bi bi-pencil-fill"></span> Editar
+                    </button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    // ... Tu código @code (sin cambios en la lógica) ...
+    private List<UserViewModel> listaUsuarios = new();
+    private UserViewModel? usuarioEnEdicion { get; set; } = null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarUsuarios();
+    }
+
+    private async Task CargarUsuarios()
+    {
+        listaUsuarios.Clear();
+
+        var todosLosUsuarios = await UserManager.Users
+            .Include(u => u.PerfilOlfativo)
+            .AsNoTracking()
+            .ToListAsync();
+
+        foreach (var user in todosLosUsuarios)
+        {
+            // var roles = await UserManager.GetRolesAsync(user); // <-- Esto falla, lo comentamos
+
+            string perfilResumen = "Aún no completa el quiz";
+            if (user.PerfilOlfativo != null)
+            {
+                perfilResumen = $"Gusta: {user.PerfilOlfativo.FamiliaPreferida} / Evita: {user.PerfilOlfativo.FamiliaNoDeseada}";
+            }
+
+            listaUsuarios.Add(new UserViewModel
+            {
+                UserId = user.Id,
+                NombreCompleto = user.NombreCompleto,
+                Email = user.Email,
+                PlanSuscripcion = user.PlanSuscripcion,
+                DireccionEnvio = user.DireccionEnvio,
+                // Roles = string.Join(", ", roles), // <-- Comentado
+                PerfilResumen = perfilResumen // <-- Agregamos el dato nuevo
+            });
+        }
+
+        listaUsuarios = listaUsuarios.OrderBy(u => u.NombreCompleto).ToList();
+    }
+
+    private async Task GuardarUsuario()
+    {
+        if (usuarioEnEdicion == null) return;
+
+        var usuarioOriginal = await UserManager.FindByIdAsync(usuarioEnEdicion.UserId);
+
+        if (usuarioOriginal != null)
+        {
+            usuarioOriginal.NombreCompleto = usuarioEnEdicion.NombreCompleto;
+            usuarioOriginal.DireccionEnvio = usuarioEnEdicion.DireccionEnvio;
+            usuarioOriginal.PlanSuscripcion = usuarioEnEdicion.PlanSuscripcion;
+
+            await UserManager.UpdateAsync(usuarioOriginal);
+        }
+
+        NavManager.NavigateTo("/admin/gestion-usuarios", forceLoad: true);
+    }
+
+    private void CargarParaEditar(UserViewModel usuarioParaClonar)
+    {
+        usuarioEnEdicion = new UserViewModel
+        {
+            UserId = usuarioParaClonar.UserId,
+            NombreCompleto = usuarioParaClonar.NombreCompleto,
+            Email = usuarioParaClonar.Email,
+            PlanSuscripcion = usuarioParaClonar.PlanSuscripcion,
+            DireccionEnvio = usuarioParaClonar.DireccionEnvio,
+            PerfilResumen = usuarioParaClonar.PerfilResumen
+            // Roles = usuarioParaClonar.Roles // <-- Comentado
+        };
+    }
+
+    private void LimpiarFormulario()
+    {
+        usuarioEnEdicion = null;
+    }
+}
