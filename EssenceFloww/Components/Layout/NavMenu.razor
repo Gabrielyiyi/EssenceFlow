@@ -38,7 +38,12 @@
                     </NavLink>
                 </div>
 
-                <!-- Separador Visual para Admin -->
+                <!--
+                   SECCIÓN DE ADMINISTRACIÓN
+                   Nota: Si quieres ocultar esto a los clientes, descomenta la línea de abajo:
+                   <AuthorizeView Roles="Admin" Context="innerAuth">
+                -->
+
                 <div class="nav-item px-3 mt-3">
                     <span class="small text-uppercase fw-bold ps-3" style="color: rgba(255,255,255,0.3)">Administración</span>
                 </div>
@@ -65,6 +70,18 @@
                         <span class="bi bi-cpu" aria-hidden="true"></span> Automatización
                     </NavLink>
                 </div>
+
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="admin/reporte-envios">
+                        <span class="bi bi-clipboard-check" aria-hidden="true"></span> Reporte Envíos
+                    </NavLink>
+                </div>
+
+                <!--
+                   Cierre de la protección de Admin:
+                   </AuthorizeView>
+                -->
+
             </Authorized>
         </AuthorizeView>
 
@@ -81,9 +98,12 @@
                         <form action="Account/Logout" method="post">
                             <AntiforgeryToken />
                             <input type="hidden" name="ReturnUrl" value="@currentUrl" />
-                            <button type_="submit" class="nav-link">
+
+                            <!-- ¡AQUÍ ESTABA EL ERROR CORREGIDO! (type="submit") -->
+                            <button type="submit" class="nav-link">
                                 <span class="bi bi-arrow-bar-left" aria-hidden="true"></span> Cerrar Sesión
                             </button>
+
                         </form>
                     </div>
                 </Authorized>

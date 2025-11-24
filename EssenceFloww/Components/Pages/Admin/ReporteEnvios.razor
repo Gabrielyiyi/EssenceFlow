@@ -1,0 +1,70 @@
+﻿@page "/admin/reporte-envios"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using EssenceFloww.Models
+@using EssenceFloww.Data
+@attribute [Authorize(Roles = "Admin")]
+@inject ApplicationDbContext DbContext
+@rendermode InteractiveServer
+
+<h3>Reporte de Envíos (Picking List)</h3>
+<p>Listado de paquetes generados por la automatización que deben ser despachados.</p>
+
+@if (envios == null)
+{
+    <p>Cargando reporte...</p>
+}
+else if (!envios.Any())
+{
+    <div class="alert alert-warning">
+        No hay envíos registrados. Ejecuta la <a href="admin/procesar-envios">Automatización</a> primero.
+    </div>
+}
+else
+{
+    <table class="table table-bordered table-striped">
+        <thead class="table-dark">
+            <tr>
+                <th>Fecha Gen.</th>
+                <th>Cliente</th>
+                <th>Dirección de Envío</th> <!-- ¡CRÍTICO PARA EL ENVÍO! -->
+                <th>Perfume a Empacar (10ml)</th>
+                <th>Marca</th>
+                <th>Estado</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in envios)
+            {
+                <tr>
+                    <td>@item.FechaEnvio.ToShortDateString()</td>
+                    <td>
+                        <strong>@item.Usuario.NombreCompleto</strong><br />
+                        <small class="text-muted">@item.Usuario.Email</small>
+                    </td>
+                    <td>@item.Usuario.DireccionEnvio</td>
+                    <td class="text-success fw-bold">@item.Perfume.NombreFragancia</td>
+                    <td>@item.Perfume.Marca</td>
+                    <td>
+                        <span class="badge bg-primary">Listo para envío</span>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<HistorialEnvio> envios;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Cargamos el historial e INCLUIMOS los datos del Usuario y del Perfume
+        envios = await DbContext.HistorialEnvios
+            .AsNoTracking()
+            .Include(h => h.Usuario) // Necesitamos la dirección del usuario
+            .Include(h => h.Perfume) // Necesitamos el nombre del perfume
+            .OrderByDescending(h => h.FechaEnvio)
+            .ToListAsync();
+    }
+}

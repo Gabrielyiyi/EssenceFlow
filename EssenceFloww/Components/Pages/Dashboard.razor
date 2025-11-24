@@ -9,13 +9,17 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject ApplicationDbContext DbContext
 @inject ServicioAutomatizacion ServicioAuto
+@inject NavigationManager NavManager
 @rendermode InteractiveServer
 
 <h3>Mi Panel EssenceFlow</h3>
 
 @if (mensaje != null)
 {
-    <div class="alert alert-success">@mensaje</div>
+    <div class="alert alert-success alert-dismissible fade show">
+        @mensaje
+        <button type="button" class="btn-close" @onclick="() => mensaje = null"></button>
+    </div>
 }
 
 <h4>Mis Envíos Recientes (Muestras)</h4>
@@ -26,43 +30,62 @@
 }
 else if (!historial.Any())
 {
-    <p>Aún no tienes envíos. ¡Asegúrate de completar el <a href="quiz">Quiz</a>!</p>
+    <div class="alert alert-info">
+        Aún no tienes envíos. ¡Asegúrate de completar el <a href="quiz">Quiz</a> y suscribirte a un <a href="planes">Plan</a>!
+    </div>
 }
 else
 {
-    <table class="table table-striped">
-        <thead>
-            <tr>
-                <th>Fecha</th>
-                <th>Perfume</th>
-                <th>Familia</th>
-                <th>Acción Exclusiva</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var item in historial)
-            {
-                <tr>
-                    <td>@item.FechaEnvio.ToShortDateString()</td>
-                    <td><strong>@item.Perfume.NombreFragancia</strong> (@item.Perfume.Marca)</td>
-                    <td>@item.Perfume.FamiliaOlfativa</td>
-                    <td>
+    <div class="row">
+        @foreach (var item in historial)
+        {
+            <div class="col-md-6 mb-4">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                        <small class="text-muted">Enviado el: @item.FechaEnvio.ToShortDateString()</small>
+                        <span class="badge bg-secondary">@item.Perfume.FamiliaOlfativa</span>
+                    </div>
+                    <div class="card-body">
+                        <h5 class="card-title">@item.Perfume.NombreFragancia</h5>
+                        <h6 class="card-subtitle mb-2 text-muted">@item.Perfume.Marca</h6>
+                        <p class="card-text">
+                            Nota Principal: <strong>@item.Perfume.NotaPrincipal</strong>
+                        </p>
+
+                        <hr />
+
+                        <!-- SECCIÓN DE CALIFICACIÓN (NUEVO) -->
+                        <div class="mb-3">
+                            <label class="form-label small">¿Te gustó? Califícalo:</label>
+                            <div class="btn-group" role="group">
+                                @for (int i = 1; i <= 5; i++)
+                                {
+                                    int star = i; // Variable local para el cierre lambda
+                                                  <button type="button"
+                                                          class="btn btn-sm @(item.CalificacionCliente >= star ? "btn-warning" : "btn-outline-secondary")"
+                                                          @onclick="() => Calificar(item, star)">
+                                                      <span class="bi bi-star-fill"></span>
+                                                  </button>
+                                }
+                            </div>
+                        </div>
+
                         <!-- BOTÓN DE UPSELL -->
                         @if (item.Perfume.StockBotellas > 0)
                         {
-                            <button class="btn btn-success btn-sm" @onclick="() => ComprarBotella(item.Perfume.PerfumeId)">
-                                Comprar Botella ($120)
+                            <button class="btn btn-success w-100 mt-2" @onclick="() => ComprarBotella(item.Perfume.PerfumeId)">
+                                <span class="bi bi-bag-heart-fill"></span> Comprar Botella ($120)
                             </button>
                         }
                         else
                         {
-                            <span class="text-muted">Agotado</span>
+                            <button class="btn btn-secondary w-100 mt-2" disabled>Agotado</button>
                         }
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
 }
 
 @code {
@@ -77,12 +100,31 @@ else
 
         if (userId != null)
         {
-            // Cargar historial incluyendo los datos del Perfume
-            historial = await DbContext.HistorialEnvios
-                .Include(h => h.Perfume)
-                .Where(h => h.UserId == userId)
-                .OrderByDescending(h => h.FechaEnvio)
-                .ToListAsync();
+            await CargarHistorial();
+        }
+    }
+
+    private async Task CargarHistorial()
+    {
+        historial = await DbContext.HistorialEnvios
+            .Include(h => h.Perfume)
+            .Where(h => h.UserId == userId)
+            .OrderByDescending(h => h.FechaEnvio)
+            .ToListAsync();
+    }
+
+    // --- LÓGICA NUEVA PARA CALIFICAR ---
+    private async Task Calificar(HistorialEnvio envio, int estrellas)
+    {
+        // 1. Actualizamos el objeto en memoria visualmente rápido
+        envio.CalificacionCliente = estrellas;
+
+        // 2. Buscamos el registro real en la BD para actualizarlo
+        var envioDb = await DbContext.HistorialEnvios.FindAsync(envio.EnvioId);
+        if (envioDb != null)
+        {
+            envioDb.CalificacionCliente = estrellas;
+            await DbContext.SaveChangesAsync();
         }
     }
 
@@ -92,7 +134,7 @@ else
         if (exito)
         {
             mensaje = "¡Compra realizada con éxito! Preparando tu botella completa.";
-            StateHasChanged(); // Refrescar pantalla para actualizar stock visualmente si fuera necesario
+            // No recargamos todo para no perder el mensaje
         }
         else
         {

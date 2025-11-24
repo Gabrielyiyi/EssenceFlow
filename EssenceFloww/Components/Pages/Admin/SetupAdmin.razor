@@ -1,0 +1,80 @@
+﻿@page "/admin/setup"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using EssenceFloww.Data
+@using System.Security.Claims
+@attribute [Authorize]
+@inject RoleManager<IdentityRole> RoleManager
+@inject UserManager<ApplicationUser> UserManager
+@inject AuthenticationStateProvider AuthStateProvider
+@rendermode InteractiveServer
+
+<h3>Configuración de Roles (Solo uso inicial)</h3>
+
+<div class="card p-4">
+    <h4>Paso 1: Crear los Roles en la BD</h4>
+    <p>Esto creará los roles "Admin" y "Cliente" si no existen.</p>
+    <button class="btn btn-primary" @onclick="CrearRoles">
+        1. Generar Roles
+    </button>
+    <p class="text-success mt-2">@mensajeRoles</p>
+
+    <hr />
+
+    <h4>Paso 2: Volverme Admin</h4>
+    <p>Esto asignará el rol "Admin" al usuario con el que estás logueado actualmente.</p>
+    <button class="btn btn-warning" @onclick="HacermeAdmin">
+        2. Asignarme Permisos de Admin
+    </button>
+    <p class="text-success mt-2">@mensajeAdmin</p>
+</div>
+
+@code {
+    private string mensajeRoles = "";
+    private string mensajeAdmin = "";
+
+    private async Task CrearRoles()
+    {
+        // Crear rol Admin si no existe
+        if (!await RoleManager.RoleExistsAsync("Admin"))
+        {
+            await RoleManager.CreateAsync(new IdentityRole("Admin"));
+            mensajeRoles += "Rol 'Admin' creado. ";
+        }
+
+        // Crear rol Cliente si no existe
+        if (!await RoleManager.RoleExistsAsync("Cliente"))
+        {
+            await RoleManager.CreateAsync(new IdentityRole("Cliente"));
+            mensajeRoles += "Rol 'Cliente' creado.";
+        }
+
+        if (string.IsNullOrEmpty(mensajeRoles)) mensajeRoles = "Los roles ya existían.";
+    }
+
+    private async Task HacermeAdmin()
+    {
+        // Obtener el usuario actual
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (userId != null)
+        {
+            var usuarioReal = await UserManager.FindByIdAsync(userId);
+            if (usuarioReal != null)
+            {
+                // Verificar si ya es admin
+                if (!await UserManager.IsInRoleAsync(usuarioReal, "Admin"))
+                {
+                    await UserManager.AddToRoleAsync(usuarioReal, "Admin");
+                    mensajeAdmin = "¡Éxito! Ahora eres Administrador. Cierra sesión y vuelve a entrar.";
+                }
+                else
+                {
+                    mensajeAdmin = "Ya eres Administrador.";
+                }
+            }
+        }
+    }
+}
